@@ -17,7 +17,7 @@ module tt_um_i2c_master (
 );
 
     // Parámetro divisor para generar SCL (ej. clk = 10 MHz -> SCL = 100 kHz -> DIV = 25 por cuarto de ciclo)
-    localparam integer CLK_DIV = 25;
+    localparam reg [7:0] CLK_DIV = 8'd25;
 
     // Estados de la máquina de estados (FSM) I2C
     localparam [2:0] ST_IDLE     = 3'd0,
@@ -80,7 +80,7 @@ module tt_um_i2c_master (
                 end
             end else begin
                 // Generador de tiempo de 4 fases por bit I2C
-                if (clk_cnt < (CLK_DIV - 1)) begin
+                if (clk_cnt < (CLK_DIV - 8'd1)) begin
                     clk_cnt <= clk_cnt + 8'd1;
                 end else begin
                     clk_cnt <= 8'd0;
