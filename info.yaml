@@ -3,7 +3,7 @@ project:
   title:        "I2C Controller"      # Project title
   author:       "Yesy Yerad Juarez Rosales"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "I2C Controller made i Verilog"      # One line description of what your project does
+  description:  "I2C Controller made in Verilog"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     10000000       # Clock frequency in Hz (or 0 if not applicable)
 
