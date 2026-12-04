@@ -22,7 +22,7 @@ project:
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
- ui[0]: "BUS0 (ADDR0/DATA0)"
+  ui[0]: "BUS0 (ADDR0/DATA0)"
   ui[1]: "BUS1 (ADDR1/DATA1)"
   ui[2]: "BUS2 (ADDR2/DATA2)"
   ui[3]: "BUS3 (ADDR3/DATA3)"
