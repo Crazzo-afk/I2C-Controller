@@ -5,26 +5,6 @@
 
 `default_nettype none
 
-// Single-master I2C write controller (7-bit address, one data byte per
-// transaction, standard mode ~100 kHz at 10 MHz clk).
-//
-// Pin interface
-//   ui_in[7:0]  BUS      shared 8-bit value bus (address on [6:0], data on [7:0])
-//   uio[0]      SDA      open-drain, needs external pull-up
-//   uio[1]      SCL      open-drain, needs external pull-up (clock stretching supported)
-//   uio[2]      LD_ADDR  rising edge: latch BUS[6:0] as the 7-bit slave address
-//   uio[3]      LD_DATA  rising edge: latch BUS[7:0] as the data byte
-//   uio[4]      START    rising edge: begin a write transaction (ignored while busy)
-//   uio[7:5]    unused inputs
-//   uo[0]       BUSY     high from START until the STOP condition is finished
-//   uo[1]       ACK_ERR  a NACK was received (cleared on next START)
-//   uo[2]       ERR_DATA with ACK_ERR: 0 = address NACKed, 1 = data NACKed
-//   uo[3]       DONE     last transaction completed with no NACK (cleared on next START)
-//   uo[7:4]     OK_CNT   number of successful transactions (wraps at 16)
-//
-// Host protocol: put a value on BUS, raise the matching strobe, keep BUS
-// stable while the strobe is high (>= 4 clk cycles), then lower the strobe.
-// All strobes/SDA/SCL inputs are 2-flop synchronized.
 
 module tt_um_i2c_master (
     input  wire [7:0] ui_in,    // Dedicated inputs
@@ -32,7 +12,7 @@ module tt_um_i2c_master (
     input  wire [7:0] uio_in,   // IOs: Input path
     output wire [7:0] uio_out,  // IOs: Output path
     output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
+    input  wire       ena,      // always 1 when the design is powered.
     input  wire       clk,      // clock
     input  wire       rst_n     // reset_n - low to reset
 );
@@ -105,8 +85,7 @@ module tt_um_i2c_master (
     reg       done;
     reg [3:0] ok_count;
 
-    // We released SCL but the line is still low: a slave is stretching it
-    // (or the line has not risen yet). Freeze the timing until it is high.
+    
     wire stretch = scl_rel & ~scl_in;
     wire tick    = (clk_cnt == (CLK_DIV - 8'd1)) & ~stretch;
 
