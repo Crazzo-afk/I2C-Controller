@@ -9,59 +9,45 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-This project is a single-master I2C write controller (standard mode, 7-bit addressing). Each time the host starts it, it performs one complete write transaction:
+This is a single-master I2C controller built as a **byte-command engine**. The host (the RP2040, or any microcontroller/FPGA) decides what to send; the chip performs one I2C primitive per command and holds SCL low between commands. Because of that, a transfer can be any length: write N bytes, read N bytes, chain segments with repeated START.
 
-START | ADDR[6:0] + W(0) | ACK | DATA[7:0] | ACK | STOP
+A command is executed by putting a byte on `ui[7:0]`, selecting the command on `CMD[1:0]` and raising `STROBE`:
 
-The address and data byte are loaded beforehand from the 8-bit input bus, so the same hardware can talk to any 7-bit slave address with any data byte.
+| CMD1 CMD0 | Command | Function |
+|:---:|---|---|
+| 00 | START | START (bus idle) or repeated START (bus held), then sends `ui[7:0]` as the address byte `{addr[6:0], R/W}` |
+| 01 | WRITE | Sends `ui[7:0]` as one data byte |
+| 10 | READ  | Receives one byte into `uo[7:0]`, then sends ACK (`ui[0]`=0) or NACK (`ui[0]`=1). Use NACK for the last byte |
+| 11 | STOP  | Sends STOP and releases the bus |
 
-Features
-7-bit address, write transactions, one data byte per transaction
-Open-drain SDA and SCL (the chip only pulls low or releases the line; external pull-ups are required)
-Clock-stretching support: if a slave holds SCL low, the controller waits until the line is actually high
-NACK handling: a NACK on the address aborts the transaction (the data byte is not sent) and a STOP is issued
-Separate flags for "address NACKed" and "data NACKed"
-All asynchronous inputs (SDA, SCL, strobes) go through 2-flop synchronizers
-A START request that is already high while reset is released is ignored (it needs a fresh rising edge)
-START/LD requests that arrive while the controller is busy are ignored
+* **STROBE** is sampled on its rising edge (2-flop synchronized). Keep `ui` and `CMD` stable until `BUSY` rises, keep STROBE high at least 4 clock cycles, then wait for `BUSY` to fall. Commands strobed while `BUSY` is high are ignored. STROBE idles low.
+* WRITE, READ and STOP are ignored unless a START was done and the bus is still held, so a STOP at the end of any sequence is always safe.
+* If the address or a data byte is **NACKed**, the `NACK` flag is set and the controller sends a STOP by itself.
+* **Clock stretching** by the slave is supported. If SCL stays low longer than the timeout (250 000 clock cycles = 25 ms at 10 MHz) the transfer is aborted, both lines are released and `TIMEOUT` is set.
+* `NACK` and `TIMEOUT` are cleared when the next command is accepted.
+* SDA and SCL are open-drain: the chip only pulls them low or releases them. External pull-ups (e.g. 4.7 kΩ to 3.3 V) are required; most sensor breakout boards already have them.
+* With a 10 MHz clock SCL runs at about 98 kHz. The clock divider and the timeout are Verilog parameters (`CLK_DIV`, `TIMEOUT_CYCLES`).
 
-Pin description
-Pin	Name	Dir	Description
-ui[6:0]	BUS[6:0]	in	Shared value bus: 7-bit slave address, or data bits 6:0
-ui[7]	BUS[7]	in	Data bit 7 (not used for the address)
-uo[0]	BUSY	out	High from START until the STOP condition has finished
-uo[1]	ACK_ERR	out	A NACK was received. Cleared when the next transaction starts
-uo[2]	ERR_DATA	out	Only meaningful with ACK_ERR=1: 0 = address NACKed, 1 = data NACKed
-uo[3]	DONE	out	Last transaction finished with no NACK. Cleared when the next one starts
-uo[7:4]	OK_CNT[3:0]	out	Number of successful transactions since reset (wraps from 15 to 0)
-uio[0]	SDA	in/out	I2C data, open-drain (needs external pull-up)
-uio[1]	SCL	in/out	I2C clock, open-drain (needs external pull-up)
-uio[2]	LD_ADDR	in	Rising edge latches BUS[6:0] as the slave address
-uio[3]	LD_DATA	in	Rising edge latches BUS[7:0] as the data byte
-uio[4]	START	in	Rising edge starts a transaction
-uio[7:5]	(unused)	in	Unused inputs
+### Example sequences (BMP280 at 0x76: write byte 0xEC, read byte 0xED)
+
+| Goal | Commands |
+|---|---|
+| Write register 0xF4 = 0x27 | START 0xEC, WRITE 0xF4, WRITE 0x27, STOP |
+| Read the chip ID (0xD0, returns 0x58) | START 0xEC, WRITE 0xD0, START 0xED, READ (NACK), STOP |
+| Read 6 bytes from 0xF7 | START 0xEC, WRITE 0xF7, START 0xED, READ (ACK) x5, READ (NACK), STOP |
+| Stream data to an I2C OLED | START (addr+W), WRITE control byte, WRITE data x N, STOP |
 
 ## How to test
 
-Without any slave device
+1. Connect SDA (`uio[0]`) and SCL (`uio[1]`) to an I2C device with pull-ups and power it at 3.3 V.
+2. Provide a 10 MHz clock and release reset.
+3. For each command: set `ui`, set `CMD[1:0]` (`uio[4:3]`), raise `STROBE` (`uio[2]`) for a few clock cycles, lower it, and wait until `BUSY` (`uio[7]`) is low.
+4. After a READ command the received byte is on `uo[7:0]`. Check `NACK` (`uio[6]`) and `TIMEOUT` (`uio[5]`) after each command.
 
-Connect pull-up resistors (see below) and leave the bus empty. Load any address, load any data, pulse START. BUSY should go high for about 200 us, then low, with ACK_ERR = 1 and ERR_DATA = 0 (nobody answered the address). Only the START, the address byte, a 9th clock and the STOP appear on the bus, no data byte is sent.
+Quick check with a BMP280: START 0xEC, WRITE 0xD0, START 0xED, READ (NACK), STOP. `uo[7:0]` should read 0x58 and `NACK` must stay low.
 
-With an I2C slave
-
-Connect SDA and SCL to a slave (for example a 24C02 EEPROM at address 0x50, a PCF8574 I/O expander, or any sensor that accepts a write). Then:
-
-Set ui_in = 0x50, pulse LD_ADDR.
-Set ui_in = 0xA5, pulse LD_DATA.
-Pulse START.
-
-On a logic analyzer you should see START, 0xA0, ACK, 0xA5, ACK, STOP. Afterwards DONE = 1, ACK_ERR = 0 and OK_CNT has incremented by one. (The first byte written to an EEPROM is interpreted as its internal word address.)
-
-Pointing the controller at an address that no device answers should give ACK_ERR = 1, ERR_DATA = 0 and DONE = 0. A slave that answers the address but NACKs the data byte gives ACK_ERR = 1, ERR_DATA = 1.
+The cocotb tests in `test/` run the design against a small Python I2C slave model (write, read with repeated START, address NACK). A Verilog testbench with a register-file slave also covers burst reads, a 41-byte stream, data NACK, clock stretching and timeout.
 
 ## External hardware
 
-Two pull-up resistors, one on SDA (uio[0]) and one on SCL (uio[1]), to the same supply as the I2C slave (typically 3.3 V). Use roughly 4.7 kOhm for 100 kHz operation. Both lines are open-drain, so without pull-ups nothing will work.
-Some way to drive ui_in[7:0] and uio[4:2] (the on-board DIP switches and buttons of the Tiny Tapeout demo board work, or a microcontroller such as the RP2040 on the demo board).
-A logic analyzer or oscilloscope on SDA/SCL is very helpful for checking the waveforms.
-An I2C slave device to talk to (optional, see "How to test").
+An I2C device with pull-ups on SDA and SCL, for example a BMP280 breakout (3.3 V, address 0x76 or 0x77 depending on SDO). Other I2C targets such as EEPROMs, RTCs, IMUs or small OLED displays should work the same way, since the host controls the byte stream.
