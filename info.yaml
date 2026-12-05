@@ -22,32 +22,33 @@ project:
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
-  ui[0]: "BUS0 (ADDR0/DATA0)"
-  ui[1]: "BUS1 (ADDR1/DATA1)"
-  ui[2]: "BUS2 (ADDR2/DATA2)"
-  ui[3]: "BUS3 (ADDR3/DATA3)"
-  ui[4]: "BUS4 (ADDR4/DATA4)"
-  ui[5]: "BUS5 (ADDR5/DATA5)"
-  ui[6]: "BUS6 (ADDR6/DATA6)"
-  ui[7]: "BUS7 (DATA7)"
-
-  uo[0]: "BUSY"
-  uo[1]: "ACK_ERR"
-  uo[2]: "ERR_DATA"
-  uo[3]: "DONE"
-  uo[4]: "OK_CNT0"
-  uo[5]: "OK_CNT1"
-  uo[6]: "OK_CNT2"
-  uo[7]: "OK_CNT3"
+#TX byte (address+R/W, data, or NACK flag)
+  ui[0]: "TX0"
+  ui[1]: "TX1"
+  ui[2]: "TX2"
+  ui[3]: "TX3"
+  ui[4]: "TX4"
+  ui[5]: "TX5"
+  ui[6]: "TX6"
+  ui[7]: "TX7"
+#RX byte, the last byte read
+  uo[0]: "RX[0]"
+  uo[1]: "RX[1]"
+  uo[2]: "RX[2]"
+  uo[3]: "RX[3]"
+  uo[4]: "RX[4]"
+  uo[5]: "RX[5]"
+  uo[6]: "RX[6]"
+  uo[7]: "RX[7]"
 
   uio[0]: "SDA (open-drain)"
   uio[1]: "SCL (open-drain)"
-  uio[2]: "LD_ADDR"
-  uio[3]: "LD_DATA"
-  uio[4]: "START"
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[2]: "STROBE" #input, rising edge executes a command
+  uio[3]: "CMD[0]" #Command inputs
+  uio[4]: "CMD[1]"
+  uio[5]: "TIMEOUT" #Output
+  uio[6]: "NACK" #Output
+  uio[7]: "BUSY" #Output
 
 # Do not change!
 yaml_version: 6
